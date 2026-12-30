@@ -138,11 +138,13 @@
     let totalTax = 0;
     let allow = remainingAllowance;
     const msPerDay = 86400000;
+    const feeRate = (params.tradingFeePct || 0) / 100;
+    const effPrice = finalPrice * (1 - feeRate);
     for (let i = 0; i < lots.length; i++) {
       const lot = lots[i];
       if (lot.btc <= 1e-12) continue;
-      const gross = lot.btc * finalPrice;
-      const gain = lot.btc * (finalPrice - lot.costBasis);
+      const gross = lot.btc * effPrice;
+      const gain = lot.btc * (effPrice - lot.costBasis);
       totalGross += gross;
       if (gain > 0) {
         const holdingDays = (finalTs - lot.buyTs) / msPerDay;
@@ -153,6 +155,29 @@
       }
     }
     return totalGross - totalTax;
+  }
+
+  function findWorstDrawdownMonth(priceIndex, startIdx, endIdx) {
+    let peak = priceIndex.closes[startIdx];
+    let worstDd = -1;
+    let worstMonth = 12;
+    let seenMonth = '';
+    let monthNum = 0;
+    for (let i = startIdx; i <= endIdx; i++) {
+      const mKey = priceIndex.dates[i].slice(0, 7);
+      if (mKey !== seenMonth) {
+        seenMonth = mKey;
+        monthNum++;
+      }
+      const p = priceIndex.closes[i];
+      if (p > peak) peak = p;
+      const dd = peak > 0 ? (peak - p) / peak : 0;
+      if (monthNum >= 6 && dd > worstDd) {
+        worstDd = dd;
+        worstMonth = monthNum;
+      }
+    }
+    return worstMonth;
   }
 
   function runSimulation(priceIndex, params, options) {
@@ -169,6 +194,16 @@
     const minHoldDays = params.minHoldMonths === 12 ? 365 : Math.round((params.minHoldMonths || 0) * 30.4375);
     const monthlyFiatRate = (params.fiatApy || 0) / 100 / 12;
     const annualInflation = (params.expenseInflation || 0) / 100;
+    const feeRate = Math.max(0, Math.min(0.1, (params.tradingFeePct || 0) / 100));
+
+    // Determine layoff shock window (1-indexed monthsElapsed)
+    const layoffDur = Math.max(0, Math.round(params.layoffMonths || 0));
+    let layoffStartMonth = -1;
+    if (layoffDur > 0) {
+      if (params.layoffTiming === 'month_12') layoffStartMonth = 12;
+      else if (params.layoffTiming === 'month_24') layoffStartMonth = 24;
+      else layoffStartMonth = findWorstDrawdownMonth(priceIndex, startIdx, endIdx);
+    }
 
     let curExpenses = params.monthlyExpenses;
     let targetBuffer = params.bufferYears * 12 * curExpenses;
@@ -181,17 +216,20 @@
     let bhBtc = 0;
     const bhLots = detailed ? [] : null;
     let bhTotalInvested = 0;
+    let bhFeesPaid = 0;
 
     // Strategy 3: Volatility Buffer (Ours)
     let vbBuffer = targetBuffer;
     const vbLots = [];
     let vbBtc = 0;
     let vbTaxesPaid = 0;
+    let vbFeesPaid = 0;
     let vbShortTermSales = 0;
     let vbLongTermSales = 0;
     let vbTotalSellEvents = 0;
     let vbForcedSells = 0;
     let vbCircuitBreakerMonths = 0;
+    let vbLayoffMonthsHit = 0;
     let vbTotalBoughtUsd = 0;
     let vbTotalSoldUsd = 0;
     let vbRealizedGains = 0;
@@ -225,6 +263,8 @@
       let stCount = 0;
       let ltCount = 0;
 
+      const effPrice = price * (1 - feeRate);
+
       // Filter candidate lots
       const candidates = [];
       for (let i = 0; i < vbLots.length; i++) {
@@ -232,8 +272,8 @@
         if (lot.btc <= 1e-12) continue;
         const holdingDays = (ts - lot.buyTs) / msPerDay;
         const rate = getLotTaxRate(holdingDays, params);
-        const grossGainPct = ((price - lot.costBasis) / lot.costBasis) * 100;
-        const netGainPct = (((price - lot.costBasis) * (1 - rate)) / lot.costBasis) * 100;
+        const grossGainPct = ((effPrice - lot.costBasis) / lot.costBasis) * 100;
+        const netGainPct = (((effPrice - lot.costBasis) * (1 - rate)) / lot.costBasis) * 100;
 
         if (!isForced) {
           if (holdingDays < minHoldDays) continue;
@@ -247,7 +287,7 @@
           grossGainPct,
           netGainPct,
           // Effective tax cost per dollar of gross proceeds
-          taxPerDollar: price > lot.costBasis ? (rate * (price - lot.costBasis)) / price : 0
+          taxPerDollar: effPrice > lot.costBasis ? (rate * (effPrice - lot.costBasis)) / effPrice : 0
         });
       }
 
@@ -276,11 +316,11 @@
         const c = candidates[i];
         const lot = c.lot;
         const r = c.rate;
-        const P = price;
+        const P = effPrice;
         const B = lot.costBasis;
         const isLt = c.holdingDays >= ltDays;
 
-        // Calculate full-lot sale metrics
+        // Calculate full-lot sale metrics (net of trading fee)
         const fullGross = lot.btc * P;
         const fullGain = lot.btc * (P - B);
         let fullTax = 0;
@@ -298,7 +338,7 @@
         } else if (fullNet <= remainingNeed + 0.01) {
           sellBtc = lot.btc;
         } else {
-          // Exact partial lot top-up with tax gross-up
+          // Exact partial lot top-up with tax & fee gross-up
           if (P <= B || r === 0) {
             sellBtc = Math.min(lot.btc, remainingNeed / P);
           } else {
@@ -316,6 +356,7 @@
 
         if (sellBtc <= 1e-12) continue;
 
+        const sellFee = sellBtc * price * feeRate;
         const gross = sellBtc * P;
         const gain = sellBtc * (P - B);
         let tax = 0;
@@ -342,6 +383,7 @@
         vbBtc = Math.max(0, vbBtc - sellBtc);
         vbBuffer += net;
         vbTaxesPaid += tax;
+        vbFeesPaid += sellFee;
         vbTotalSoldUsd += gross;
         vbRealizedGains += gain;
 
@@ -423,7 +465,11 @@
           targetBuffer = params.bufferYears * 12 * curExpenses;
         }
 
-        const income = params.monthlyIncome;
+        const isLayoff =
+          layoffStartMonth > 0 &&
+          monthsElapsed >= layoffStartMonth &&
+          monthsElapsed < layoffStartMonth + layoffDur;
+        const income = isLayoff ? 0 : params.monthlyIncome;
         const surplus = income - curExpenses;
 
         // 1. All Cash
@@ -432,11 +478,13 @@
         // 2. Buy & Hold (Surplus-Only DCA)
         bhFiat = bhFiat * (1 + monthlyFiatRate);
         if (surplus > 0) {
-          const boughtBtc = surplus / price;
+          const bhFee = surplus * feeRate;
+          const boughtBtc = (surplus - bhFee) / price;
           bhBtc += boughtBtc;
+          bhFeesPaid += bhFee;
           bhTotalInvested += surplus;
           if (detailed) {
-            bhLots.push({ buyTs: ts, costBasis: price, btc: boughtBtc });
+            bhLots.push({ buyTs: ts, costBasis: surplus / boughtBtc, btc: boughtBtc });
           }
         } else {
           bhFiat += surplus;
@@ -445,9 +493,36 @@
         // 3. Volatility Buffer (Ours)
         vbBuffer = vbBuffer * (1 + monthlyFiatRate);
         const floorUsd = (params.circuitBreakerMonths || 0) * curExpenses;
-        const triggerBreaker = params.circuitBreakerEnabled && vbBuffer < floorUsd;
+        const triggerBreaker = !isLayoff && params.circuitBreakerEnabled && vbBuffer < floorUsd;
 
-        if (triggerBreaker) {
+        if (isLayoff) {
+          vbLayoffMonthsHit++;
+          if (vbBuffer >= curExpenses) {
+            vbBuffer -= curExpenses;
+          } else {
+            const shortfall = curExpenses - vbBuffer;
+            vbBuffer = 0;
+            if (vbBtc > 1e-12) {
+              executeSell(dateStr, ts, price, shortfall, true, 'topup', -999);
+            }
+            vbBuffer -= shortfall;
+          }
+          if (detailed) {
+            ledger.push({
+              date: dateStr,
+              type: 'LAYOFF',
+              price,
+              btcDelta: 0,
+              grossUsd: 0,
+              gainUsd: 0,
+              taxUsd: 0,
+              netCashUsd: -curExpenses,
+              bufferAfter: vbBuffer,
+              bufferMonths: vbBuffer / curExpenses,
+              note: 'Layoff shock ($0 income): living off fiat buffer'
+            });
+          }
+        } else if (triggerBreaker) {
           // Circuit breaker: pay expenses from income, put surplus into buffer
           vbBuffer += surplus;
           vbCircuitBreakerMonths++;
@@ -481,15 +556,17 @@
             // If forced sell raised enough, vbBuffer is ~0; if BTC wasn't enough, vbBuffer < 0
           }
 
-          // Buy BTC with 100% of monthly income
+          // Buy BTC with 100% of monthly income (net of trading fee)
           if (income > 0) {
-            const boughtBtc = income / price;
+            const buyFee = income * feeRate;
+            const boughtBtc = (income - buyFee) / price;
             vbBtc += boughtBtc;
+            vbFeesPaid += buyFee;
             vbTotalBoughtUsd += income;
             vbLots.push({
               buyDate: dateStr,
               buyTs: ts,
-              costBasis: price,
+              costBasis: income / boughtBtc,
               btc: boughtBtc
             });
             if (detailed) {
@@ -589,6 +666,7 @@
         afterTaxNw: finalBhAfterTax,
         btc: bhBtc,
         fiat: bhFiat,
+        feesPaid: bhFeesPaid,
         maxDrawdown: maxBhDrawdown
       },
       volBuffer: {
@@ -597,12 +675,14 @@
         btc: vbBtc,
         fiat: vbBuffer,
         taxesPaid: vbTaxesPaid,
+        feesPaid: vbFeesPaid,
         realizedGains: vbRealizedGains,
         shortTermSales: vbShortTermSales,
         longTermSales: vbLongTermSales,
         sellEvents: vbTotalSellEvents,
         forcedSells: vbForcedSells,
         circuitBreakerMonths: vbCircuitBreakerMonths,
+        layoffMonthsHit: vbLayoffMonthsHit,
         minBufferMonths,
         minBufferDate,
         maxDrawdown: maxVbDrawdown,

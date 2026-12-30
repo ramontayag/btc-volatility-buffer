@@ -33,7 +33,10 @@
     annualAllowance: 0,
     lotMethod: 'tax_opt',
     horizonYears: 5,
-    startDate: '2020-01-01'
+    startDate: '2020-01-01',
+    tradingFeePct: 0.25,
+    layoffMonths: 0,
+    layoffTiming: 'worst_dd'
   };
 
   function $(id) {
@@ -86,6 +89,11 @@
     $('startDate').value = state.startDate;
     $('startDate').min = priceIndex.dates[0];
     $('startDate').max = priceIndex.dates[priceIndex.length - 35];
+
+    $('tradingFeePct').value = state.tradingFeePct;
+    $('layoffMonths').value = state.layoffMonths;
+    $('layoffTiming').value = state.layoffTiming;
+    $('layoffTiming').disabled = state.layoffMonths <= 0;
 
     updateSegmented('gainBasisSeg', state.gainBasis);
     updateSegmented('sellGranularitySeg', state.sellGranularity);
@@ -154,7 +162,7 @@
     }
     const rows = sim.ledger.filter((e) => {
       if (ledgerFilter === 'sells') return e.type === 'SELL' || e.type === 'FORCED_SELL';
-      if (ledgerFilter === 'alerts') return e.type === 'FORCED_SELL' || e.type === 'BREAKER';
+      if (ledgerFilter === 'alerts') return e.type === 'FORCED_SELL' || e.type === 'BREAKER' || e.type === 'LAYOFF';
       return true;
     });
 
@@ -169,6 +177,8 @@
             ? 'tag-sell'
             : e.type === 'FORCED_SELL'
             ? 'tag-forced'
+            : e.type === 'LAYOFF'
+            ? 'tag-layoff'
             : 'tag-breaker';
         const btcStr = e.btcDelta === 0 ? '—' : (e.btcDelta > 0 ? '+' : '') + e.btcDelta.toFixed(5);
         return `<tr>
@@ -264,7 +274,8 @@
     lastSim = sim;
     if (!sim) return;
 
-    $('runRangeLabel').textContent = `${sim.startDate} → ${sim.endDate} (${sim.monthsElapsed} mo · BTC ${Charts.fmtUsd(sim.startPrice)} → ${Charts.fmtUsd(sim.endPrice)})`;
+    const layoffTag = sim.volBuffer.layoffMonthsHit > 0 ? ` · ${sim.volBuffer.layoffMonthsHit}m Layoff Shock` : '';
+    $('runRangeLabel').textContent = `${sim.startDate} → ${sim.endDate} (${sim.monthsElapsed} mo · BTC ${Charts.fmtUsd(sim.startPrice)} → ${Charts.fmtUsd(sim.endPrice)}${layoffTag})`;
 
     // Strategy 3: Volatility Buffer
     $('vbNw').textContent = Charts.fmtUsd(sim.volBuffer.finalNw);
@@ -273,6 +284,7 @@
     $('vbBtc').textContent = sim.volBuffer.btc.toFixed(4) + ' BTC';
     $('vbFiat').textContent = Charts.fmtUsd(sim.volBuffer.fiat);
     $('vbTaxes').textContent = `${Charts.fmtUsd(sim.volBuffer.taxesPaid)} (${sim.volBuffer.longTermSales} LT / ${sim.volBuffer.shortTermSales} ST)`;
+    $('vbFees').textContent = Charts.fmtUsd(sim.volBuffer.feesPaid);
     $('vbMinBuf').textContent = `${sim.volBuffer.minBufferMonths.toFixed(1)} mo (${sim.volBuffer.minBufferDate.slice(0, 7)})`;
     $('vbSafety').innerHTML =
       sim.volBuffer.forcedSells > 0
@@ -286,6 +298,7 @@
     $('bhAfterTax').textContent = Charts.fmtUsd(sim.buyHold.afterTaxNw);
     $('bhBtc').textContent = sim.buyHold.btc.toFixed(4) + ' BTC';
     $('bhFiat').textContent = Charts.fmtUsd(sim.buyHold.fiat);
+    $('bhFees').textContent = Charts.fmtUsd(sim.buyHold.feesPaid);
     $('bhDd').textContent = '-' + sim.buyHold.maxDrawdown.toFixed(1) + '%';
 
     // Strategy 1: All Cash
@@ -311,13 +324,18 @@
       'longTermTaxRate',
       'longTermMonths',
       'annualAllowance',
-      'horizonYears'
+      'horizonYears',
+      'tradingFeePct',
+      'layoffMonths'
     ];
     numBindings.forEach((id) => {
       $(id).addEventListener('input', (e) => {
         const v = Number(e.target.value);
         if (!Number.isNaN(v)) {
           state[id] = v;
+          if (id === 'layoffMonths') {
+            $('layoffTiming').disabled = v <= 0;
+          }
           if (['shortTermTaxRate', 'longTermTaxRate', 'longTermMonths', 'annualAllowance'].includes(id)) {
             state.jurisdiction = 'custom';
             $('jurisdiction').value = 'custom';
@@ -326,6 +344,11 @@
           recompute();
         }
       });
+    });
+
+    $('layoffTiming').addEventListener('change', (e) => {
+      state.layoffTiming = e.target.value;
+      recompute();
     });
 
     $('bufferYears').addEventListener('input', (e) => {

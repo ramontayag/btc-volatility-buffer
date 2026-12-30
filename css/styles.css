@@ -710,6 +710,64 @@ table.ledger tr:hover td {
 .tag-sell { background: var(--green-soft); color: var(--green); }
 .tag-forced { background: var(--red-soft); color: var(--red); }
 .tag-breaker { background: var(--btc-soft); color: var(--btc); }
+.tag-layoff { background: rgba(168, 85, 247, 0.18); color: #c084fc; }
+
+/* Quant Reality Check Callout */
+.quant-callout {
+  border-color: rgba(247, 147, 26, 0.35);
+}
+
+.quant-callout summary {
+  list-style: none;
+  cursor: pointer;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  font-size: 13px;
+  color: var(--text);
+}
+
+.quant-callout summary::-webkit-details-marker {
+  display: none;
+}
+
+.quant-callout[open] summary .chev {
+  transform: rotate(180deg);
+}
+
+.quant-callout .chev {
+  color: var(--btc);
+  transition: transform 0.2s;
+}
+
+.quant-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px 18px;
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+
+@media (max-width: 720px) {
+  .quant-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.quant-grid h4 {
+  margin: 0 0 4px;
+  font-size: 12px;
+  color: var(--btc);
+}
+
+.quant-grid p {
+  margin: 0;
+  font-size: 12px;
+  color: var(--text-muted);
+  line-height: 1.5;
+}
 
 .disclaimer {
   font-size: 11px;

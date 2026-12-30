@@ -206,6 +206,29 @@
           <button class="preset-btn" type="button" data-start="2015-01-01" data-horizon="10">10-Yr Cycle</button>
         </div>
       </section>
+
+      <section class="panel">
+        <h3 class="panel-title">5. Reality Check (Stress Tests)</h3>
+        <div class="field-row">
+          <div class="field">
+            <label for="tradingFeePct">Exchange Fee (%)</label>
+            <input id="tradingFeePct" type="number" min="0" max="5" step="0.05" />
+          </div>
+          <div class="field">
+            <label for="layoffMonths">Layoff Shock (mo)</label>
+            <input id="layoffMonths" type="number" min="0" max="24" step="1" />
+          </div>
+        </div>
+        <div class="field">
+          <label for="layoffTiming">When Layoff Hits ($0 Income)</label>
+          <select id="layoffTiming">
+            <option value="worst_dd">Worst BTC Drawdown (Wrong-Way Risk)</option>
+            <option value="month_12">Month 12 (End of Year 1)</option>
+            <option value="month_24">Month 24 (End of Year 2)</option>
+          </select>
+          <div class="helper">Tests losing your paycheck at the worst possible time while your buffer is drawn down.</div>
+        </div>
+      </section>
       </div>
     </aside>
 
@@ -268,6 +291,7 @@
               <div class="strat-metric"><span>BTC Accumulated</span><strong id="vbBtc">—</strong></div>
               <div class="strat-metric"><span>Ending Fiat Buffer</span><strong id="vbFiat">—</strong></div>
               <div class="strat-metric"><span>Taxes Paid</span><strong id="vbTaxes">—</strong></div>
+              <div class="strat-metric"><span>Trading Fees Paid</span><strong id="vbFees">—</strong></div>
               <div class="strat-metric"><span>Lowest Buffer</span><strong id="vbMinBuf">—</strong></div>
               <div class="strat-metric"><span>Safety Status</span><strong id="vbSafety">—</strong></div>
             </div>
@@ -282,6 +306,7 @@
               <div class="strat-metric"><span>BTC Accumulated</span><strong id="bhBtc">—</strong></div>
               <div class="strat-metric"><span>Untouched Fiat Buffer</span><strong id="bhFiat">—</strong></div>
               <div class="strat-metric"><span>Taxes Paid Along Way</span><strong>$0 (unrealized)</strong></div>
+              <div class="strat-metric"><span>Trading Fees Paid</span><strong id="bhFees">—</strong></div>
               <div class="strat-metric"><span>Max Drawdown</span><strong id="bhDd">—</strong></div>
             </div>
           </article>
@@ -373,6 +398,31 @@
           </table>
         </div>
       </section>
+
+      <details class="card quant-callout">
+        <summary>
+          <span><strong>Quant Reality Check:</strong> What this backtest hides &amp; guardrails before using real money</span>
+          <span class="chev">▾</span>
+        </summary>
+        <div class="quant-grid">
+          <div>
+            <h4>1. What It's Actually Doing</h4>
+            <p>Draining a fiat buffer to wire 100% of monthly income into BTC turns a static emergency fund into a revolving cash-deployment engine. Most of the historical outperformance over Surplus-Only DCA comes from <strong>higher average BTC exposure earlier</strong> during a massive secular uptrend—not pure volatility magic.</p>
+          </div>
+          <div>
+            <h4>2. Overlapping Windows &amp; Drift Bias</h4>
+            <p>84 rolling 5-year windows over 11 years are only ~2 independent 5-year periods. In a 4-year sideways or down "lost decade," front-loading BTC while spending down cash flips from a tailwind into a slow-motion trap.</p>
+          </div>
+          <div>
+            <h4>3. Wrong-Way Risk (Layoffs = Bear Markets)</h4>
+            <p>Recessions hit jobs and crypto together. Use the <strong>Layoff Shock</strong> stress test in Section 5 to see what happens if your paycheck stops for 6–12 months right at BTC's worst drawdown.</p>
+          </div>
+          <div>
+            <h4>4. Practical Guardrails</h4>
+            <p>Keep a separate <strong>6-month untouchable emergency fund</strong> outside this strategy, set your circuit breaker floor higher (e.g. 9–12 mo), consider <strong>Min Hold = 12 mo</strong> to avoid short-term tax churn, and use low-fee limit orders (&le;0.25%).</p>
+          </div>
+        </div>
+      </details>
 
       <div class="disclaimer">
         Educational simulation using historical BTC/USD daily prices. Not financial or tax advice. Tax rules are simplified approximations (no state taxes, wash-sale rules, or progressive bracket cliffs).
