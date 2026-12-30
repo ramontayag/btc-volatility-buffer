@@ -1,0 +1,388 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Bitcoin Volatility Buffer Calculator</title>
+  <link rel="stylesheet" href="css/styles.css" />
+</head>
+<body>
+  <header class="app-header">
+    <div class="header-inner">
+      <div class="brand">
+        <div class="brand-icon">₿</div>
+        <div>
+          <h1>Bitcoin Volatility Buffer Calculator</h1>
+          <p>Spend from a fiat runway, invest 100% of cash flow in BTC, harvest volatility to refill.</p>
+        </div>
+      </div>
+      <div class="header-right">
+        <div class="price-pill num" title="Historical daily BTC/USD dataset with automatic live Coinbase update when online">
+          <span id="spotDot" class="dot bundled"></span>
+          <span>BTC/USD</span>
+          <strong id="spotPrice">$—</strong>
+          <span id="spotDate" style="color:var(--text-dim)">—</span>
+        </div>
+        <button id="shareBtn" class="btn btn-accent" type="button">Share Settings</button>
+      </div>
+    </div>
+  </header>
+
+  <div class="layout">
+    <!-- Left Sidebar Controls -->
+    <aside id="sidebar" class="sidebar collapsed">
+      <button id="mobileControlsBtn" class="mobile-controls-toggle" type="button" aria-expanded="false">
+        <span>⚙ Strategy, Cash Flow &amp; Tax Settings</span>
+        <span class="chev">▾</span>
+      </button>
+      <div class="sidebar-panels">
+      <section class="panel">
+        <h3 class="panel-title">1. Cash Flow &amp; Fiat Buffer</h3>
+        <div class="field-row">
+          <div class="field">
+            <label for="monthlyIncome">Net Income / mo ($)</label>
+            <input id="monthlyIncome" type="number" min="0" step="250" />
+          </div>
+          <div class="field">
+            <label for="monthlyExpenses">Expenses / mo ($)</label>
+            <input id="monthlyExpenses" type="number" min="100" step="250" />
+          </div>
+        </div>
+        <div class="field">
+          <label for="bufferYears">
+            <span>Target Fiat Buffer (N years)</span>
+            <span id="bufferYearsVal" class="val num">2 yr (24 mo)</span>
+          </label>
+          <input id="bufferYears" type="range" min="0.5" max="5" step="0.5" />
+          <div id="surplusNote" class="helper num"></div>
+        </div>
+        <div class="field-row">
+          <div class="field">
+            <label for="fiatApy">Fiat Yield APY (%)</label>
+            <input id="fiatApy" type="number" min="0" max="15" step="0.5" />
+          </div>
+          <div class="field">
+            <label for="expenseInflation">Expense Infl. (%/yr)</label>
+            <input id="expenseInflation" type="number" min="0" max="12" step="0.5" />
+          </div>
+        </div>
+      </section>
+
+      <section class="panel">
+        <h3 class="panel-title">2. Volatility Harvesting Rules</h3>
+        <div class="field">
+          <label for="mMaxPct">
+            <span>Target Gain M<sub>max</sub> (Full Buffer)</span>
+            <span id="mMaxVal" class="val num">+50%</span>
+          </label>
+          <input id="mMaxPct" type="range" min="5" max="200" step="5" />
+        </div>
+        <div class="field">
+          <label for="mMinPct">
+            <span>Minimum Gain M<sub>min</sub> (Low Buffer)</span>
+            <span id="mMinVal" class="val num">+5%</span>
+          </label>
+          <input id="mMinPct" type="range" min="0" max="100" step="1" />
+          <div class="threshold-preview num">
+            <div><span>100% buf</span><strong id="th100">+50%</strong></div>
+            <div><span>75% buf</span><strong id="th75">+38.8%</strong></div>
+            <div><span>50% buf</span><strong id="th50">+27.5%</strong></div>
+            <div><span>20% buf</span><strong id="th20">+14.0%</strong></div>
+          </div>
+        </div>
+
+        <div class="field">
+          <label>Gain Threshold Basis</label>
+          <div id="gainBasisSeg" class="segmented">
+            <button type="button" data-val="net" class="active">Net After-Tax</button>
+            <button type="button" data-val="gross">Gross Pre-Tax</button>
+          </div>
+        </div>
+
+        <div class="field">
+          <label>Sell Granularity</label>
+          <div id="sellGranularitySeg" class="segmented">
+            <button type="button" data-val="topup" class="active">Exact Top-Up (Rec.)</button>
+            <button type="button" data-val="whole_lot">Whole Winning Lot</button>
+          </div>
+        </div>
+
+        <div class="field">
+          <label>Check Cadence</label>
+          <div id="checkCadenceSeg" class="segmented">
+            <button type="button" data-val="monthly" class="active">Monthly</button>
+            <button type="button" data-val="weekly">Weekly</button>
+            <button type="button" data-val="daily">Daily</button>
+          </div>
+        </div>
+
+        <div class="field-row">
+          <div class="field">
+            <label for="minHoldMonths">Min Hold (mo)</label>
+            <input id="minHoldMonths" type="number" min="0" max="36" step="1" />
+          </div>
+          <div class="field">
+            <label for="circuitBreakerMonths">Breaker Floor (mo)</label>
+            <input id="circuitBreakerMonths" type="number" min="1" max="24" step="1" />
+          </div>
+        </div>
+
+        <div class="toggle-row" style="margin-bottom:0">
+          <label for="circuitBreakerEnabled">Bear-Market Circuit Breaker</label>
+          <input id="circuitBreakerEnabled" type="checkbox" checked />
+        </div>
+        <div class="helper">When buffer drops below floor, pause BTC buys and pay expenses from income so you never forced-sell at a loss.</div>
+      </section>
+
+      <section class="panel">
+        <h3 class="panel-title">3. Jurisdiction &amp; Taxes</h3>
+        <div class="field">
+          <label for="jurisdiction">Country / Tax Preset</label>
+          <select id="jurisdiction">
+            <option value="us">United States (24% ST / 15% LT)</option>
+            <option value="germany">Germany (42% ST / 0% LT &ge;12m)</option>
+            <option value="portugal">Portugal (28% ST / 0% LT &ge;12m)</option>
+            <option value="uk">United Kingdom (20% CGT + Allowance)</option>
+            <option value="canada">Canada (20% eff. 50% inclusion)</option>
+            <option value="australia">Australia (37% ST / 18.5% LT)</option>
+            <option value="zero">0% CGT (Singapore / UAE / CH)</option>
+            <option value="custom">Custom Jurisdiction</option>
+          </select>
+          <div id="jurisdictionNote" class="helper"></div>
+        </div>
+        <div class="field-row">
+          <div class="field">
+            <label for="shortTermTaxRate">Short-Term (%)</label>
+            <input id="shortTermTaxRate" type="number" min="0" max="60" step="0.5" />
+          </div>
+          <div class="field">
+            <label for="longTermTaxRate">Long-Term (%)</label>
+            <input id="longTermTaxRate" type="number" min="0" max="60" step="0.5" />
+          </div>
+        </div>
+        <div class="field-row">
+          <div class="field">
+            <label for="longTermMonths">LT Threshold (mo)</label>
+            <input id="longTermMonths" type="number" min="1" max="60" step="1" />
+          </div>
+          <div class="field">
+            <label for="annualAllowance">Annual Exempt ($)</label>
+            <input id="annualAllowance" type="number" min="0" step="500" />
+          </div>
+        </div>
+        <div class="field">
+          <label for="lotMethod">Tax Lot Selection</label>
+          <select id="lotMethod">
+            <option value="tax_opt">Tax-Optimized (SpecID)</option>
+            <option value="fifo">FIFO (First-In, First-Out)</option>
+            <option value="lifo">LIFO (Last-In, First-Out)</option>
+            <option value="hifo">HIFO (Highest Cost First)</option>
+          </select>
+        </div>
+      </section>
+
+      <section class="panel">
+        <h3 class="panel-title">4. Backtest Window</h3>
+        <div class="field-row">
+          <div class="field">
+            <label for="horizonYears">Horizon (years)</label>
+            <select id="horizonYears">
+              <option value="2">2 Years</option>
+              <option value="3">3 Years</option>
+              <option value="5" selected>5 Years</option>
+              <option value="7">7 Years</option>
+              <option value="10">10 Years</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="startDate">Start Date</label>
+            <input id="startDate" type="date" />
+          </div>
+        </div>
+        <div class="presets">
+          <button class="preset-btn" type="button" data-start="2017-12-01" data-horizon="5">2017 Peak</button>
+          <button class="preset-btn" type="button" data-start="2020-01-01" data-horizon="5">2020 Pre-Bull</button>
+          <button class="preset-btn" type="button" data-start="2021-11-01" data-horizon="5">Nov 2021 Top</button>
+          <button class="preset-btn" type="button" data-start="2015-01-01" data-horizon="10">10-Yr Cycle</button>
+        </div>
+      </section>
+      </div>
+    </aside>
+
+    <!-- Main Dashboard -->
+    <main class="main">
+      <!-- Rolling Win Rate Card -->
+      <section class="card">
+        <div class="card-header">
+          <div>
+            <h2>Rolling Historical Win Rate</h2>
+            <p id="rollingSubtitle">Testing every historical start month</p>
+          </div>
+          <div class="chart-legend">
+            <span class="legend-item"><span class="swatch" style="background:var(--green)"></span>Beat Buy &amp; Hold</span>
+            <span class="legend-item"><span class="swatch" style="background:var(--red)"></span>Trailed Buy &amp; Hold</span>
+            <span class="legend-item"><span class="swatch" style="background:var(--btc);border-radius:50%"></span>Forced Sell</span>
+          </div>
+        </div>
+
+        <div class="kpi-grid">
+          <div class="kpi">
+            <div class="kpi-label">Win Rate vs. Buy &amp; Hold</div>
+            <div id="kpiWinBh" class="kpi-value num">—</div>
+            <div id="kpiWinBhSub" class="kpi-sub num">—</div>
+          </div>
+          <div class="kpi">
+            <div class="kpi-label">Ended With More BTC</div>
+            <div id="kpiWinBtc" class="kpi-value num">—</div>
+            <div id="kpiWinBtcSub" class="kpi-sub num">—</div>
+          </div>
+          <div class="kpi">
+            <div class="kpi-label">Win Rate vs. All Cash</div>
+            <div id="kpiWinCash" class="kpi-value num">—</div>
+            <div id="kpiWinCashSub" class="kpi-sub num">—</div>
+          </div>
+          <div class="kpi">
+            <div class="kpi-label">Forced-Sell Rate</div>
+            <div id="kpiForced" class="kpi-value num">—</div>
+            <div id="kpiForcedSub" class="kpi-sub num">—</div>
+          </div>
+        </div>
+
+        <div id="rollingChart" class="chart-wrap"></div>
+      </section>
+
+      <!-- Selected Run Comparison Header + 3 Cards -->
+      <div>
+        <div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:8px;flex-wrap:wrap;gap:8px">
+          <h2 style="margin:0;font-size:15px">Selected Run Comparison</h2>
+          <span id="runRangeLabel" class="num" style="font-size:12px;color:var(--text-muted)">—</span>
+        </div>
+
+        <div class="compare-grid">
+          <article class="strat-card featured">
+            <span class="strat-badge badge-vb">Volatility Buffer (Ours)</span>
+            <div id="vbNw" class="strat-nw num">$—</div>
+            <div id="vbDelta" class="strat-delta num">—</div>
+            <div class="strat-metrics num">
+              <div class="strat-metric"><span>After-Tax Liquidation</span><strong id="vbAfterTax">—</strong></div>
+              <div class="strat-metric"><span>BTC Accumulated</span><strong id="vbBtc">—</strong></div>
+              <div class="strat-metric"><span>Ending Fiat Buffer</span><strong id="vbFiat">—</strong></div>
+              <div class="strat-metric"><span>Taxes Paid</span><strong id="vbTaxes">—</strong></div>
+              <div class="strat-metric"><span>Lowest Buffer</span><strong id="vbMinBuf">—</strong></div>
+              <div class="strat-metric"><span>Safety Status</span><strong id="vbSafety">—</strong></div>
+            </div>
+          </article>
+
+          <article class="strat-card">
+            <span class="strat-badge badge-bh">Buy &amp; Hold (Surplus DCA)</span>
+            <div id="bhNw" class="strat-nw num">$—</div>
+            <div id="bhDelta" class="strat-delta num">—</div>
+            <div class="strat-metrics num">
+              <div class="strat-metric"><span>After-Tax Liquidation</span><strong id="bhAfterTax">—</strong></div>
+              <div class="strat-metric"><span>BTC Accumulated</span><strong id="bhBtc">—</strong></div>
+              <div class="strat-metric"><span>Untouched Fiat Buffer</span><strong id="bhFiat">—</strong></div>
+              <div class="strat-metric"><span>Taxes Paid Along Way</span><strong>$0 (unrealized)</strong></div>
+              <div class="strat-metric"><span>Max Drawdown</span><strong id="bhDd">—</strong></div>
+            </div>
+          </article>
+
+          <article class="strat-card">
+            <span class="strat-badge badge-cash">All Cash</span>
+            <div id="cashNw" class="strat-nw num">$—</div>
+            <div id="cashDelta" class="strat-delta num">—</div>
+            <div class="strat-metrics num">
+              <div class="strat-metric"><span>Vol Buffer vs Cash</span><strong id="cashDiffVb">—</strong></div>
+              <div class="strat-metric"><span>BTC Accumulated</span><strong>0.0000 BTC</strong></div>
+              <div class="strat-metric"><span>Volatility Risk</span><strong>0%</strong></div>
+            </div>
+          </article>
+        </div>
+      </div>
+
+      <!-- Net Worth Chart -->
+      <section class="card">
+        <div class="card-header">
+          <div>
+            <h2>Portfolio Net Worth Over Time</h2>
+            <p>Total market value (fiat buffer + BTC holdings) across all three strategies</p>
+          </div>
+          <div style="display:flex;align-items:center;gap:14px;flex-wrap:wrap">
+            <div class="chart-legend">
+              <span class="legend-item"><span class="swatch" style="background:var(--btc)"></span>Volatility Buffer</span>
+              <span class="legend-item"><span class="swatch" style="background:var(--blue)"></span>Buy &amp; Hold (Surplus)</span>
+              <span class="legend-item"><span class="swatch" style="background:var(--slate)"></span>All Cash</span>
+            </div>
+            <div id="scaleSeg" class="segmented" style="width:110px">
+              <button type="button" data-val="linear" class="active">Linear</button>
+              <button type="button" data-val="log">Log</button>
+            </div>
+          </div>
+        </div>
+        <div id="nwChart" class="chart-wrap"></div>
+      </section>
+
+      <!-- Buffer Runway + Sell Triggers Chart -->
+      <section class="card">
+        <div class="card-header">
+          <div>
+            <h2>Fiat Buffer Runway &amp; Sell Triggers</h2>
+            <p>Months of living expenses remaining (left axis) overlaid with BTC/USD price (right axis) and replenishment sells</p>
+          </div>
+          <div class="chart-legend">
+            <span class="legend-item"><span class="swatch" style="background:var(--green)"></span>Buffer Runway (mo)</span>
+            <span class="legend-item"><span class="swatch" style="background:var(--btc)"></span>BTC Price</span>
+            <span class="legend-item"><span class="swatch" style="background:var(--green);border-radius:50%"></span>Profit Refill</span>
+            <span class="legend-item"><span class="swatch" style="background:var(--red);border-radius:50%"></span>Forced Sell</span>
+          </div>
+        </div>
+        <div id="bufferChart" class="chart-wrap"></div>
+      </section>
+
+      <!-- Expandable Transaction & Tax Ledger -->
+      <section class="card">
+        <div class="card-header">
+          <div>
+            <h2>Transaction &amp; Tax Lot Ledger</h2>
+            <p>Every monthly buy, profit replenishment sell, circuit breaker pause, and tax calculation (<span id="ledgerCount">0 events</span>)</p>
+          </div>
+          <div class="ledger-controls">
+            <div id="ledgerFilterSeg" class="segmented">
+              <button type="button" data-val="all" class="active">All</button>
+              <button type="button" data-val="sells">Sells</button>
+              <button type="button" data-val="alerts">Breaker / Forced</button>
+            </div>
+            <button id="exportCsvBtn" class="btn" type="button">Export CSV</button>
+          </div>
+        </div>
+        <div class="table-scroll">
+          <table class="ledger">
+            <thead>
+              <tr>
+                <th>Date</th>
+                <th>Event</th>
+                <th>BTC Price</th>
+                <th>BTC &Delta;</th>
+                <th>Gross USD</th>
+                <th>Realized Gain</th>
+                <th>Tax</th>
+                <th>Buffer After</th>
+                <th>Note</th>
+              </tr>
+            </thead>
+            <tbody id="ledgerBody"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <div class="disclaimer">
+        Educational simulation using historical BTC/USD daily prices. Not financial or tax advice. Tax rules are simplified approximations (no state taxes, wash-sale rules, or progressive bracket cliffs).
+      </div>
+    </main>
+  </div>
+
+  <script src="data/btc-prices.js"></script>
+  <script src="js/engine.js"></script>
+  <script src="js/charts.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
