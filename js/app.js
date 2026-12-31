@@ -22,7 +22,7 @@
     mMinPct: 5,
     gainBasis: 'net',
     sellGranularity: 'topup',
-    checkCadence: 'monthly',
+    checkCadence: 'daily',
     circuitBreakerEnabled: true,
     circuitBreakerMonths: 3,
     minHoldMonths: 0,
@@ -33,7 +33,7 @@
     annualAllowance: 0,
     lotMethod: 'tax_opt',
     horizonYears: 5,
-    startDate: '2020-01-01',
+    startDate: '2017-12-17',
     tradingFeePct: 0.25,
     layoffMonths: 0,
     layoffTiming: 'worst_dd'
